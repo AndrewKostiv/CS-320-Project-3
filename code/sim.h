@@ -29,6 +29,12 @@ typedef struct Flags
     unsigned int MachineAddress;
 } Flags_t;
 
+// typedef struct BufferRegistors
+// {
+//     Flags_t currentData;
+//     Flags_t nextData;
+// } BufferRegistors_t;
+
 typedef struct PC
 {
     int currentVal;
@@ -115,3 +121,4 @@ void writeBack();
 void putMachineCodeIntoMemory(char **argv);
 void squashFetchAndDecode();
 void clearFlags(Flags_t *src);
+void checkDataHazerd();

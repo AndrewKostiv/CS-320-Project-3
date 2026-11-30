@@ -45,7 +45,7 @@ int register_file[32] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 int cycle_count = 0;
 int total_instructions = 0;
 bool exit_program = false;
-int instructionCounts[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+int instructionCounts[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 char *instructionCountsLabel[13] = {"NOP", "ADD,", "SUB", "MUL", "DIV", "LD", "ST", "EXIT", "MOV", "B", "CBZ", "CBNZ", "CBNEG"};
 
 void pulse()
@@ -83,6 +83,13 @@ void decode()
 	// R format
 	if (op <= 0x09 && ((op % 2) == 0))
 	{
+		if (dr_ex.currentData.RegWrite && dr_ex.currentData.Rd == b2)
+		{
+		}
+		if (dr_ex.currentData.RegWrite && dr_ex.currentData.Rd == b2)
+		{
+		}
+
 		clearFlags(&dr_ex.nextData);
 		dr_ex.nextData.RegWrite = 1;
 		dr_ex.nextData.Rd = b1;
@@ -372,6 +379,18 @@ void clearFlags(Flags_t *src)
 	src->Exit = 0;
 	src->MachineAddress = 0xffffffff;
 }
+
+void dataMemoryHazerd()
+{
+	// 	If (Using Rm) AND
+	// (DR_EX.WriteReg AND Rm==DR_EX.Rd) OR
+	// (EX_MEM.WriteReg AND Rm==EX_MEM.Rd)
+	// OR (Using Rn) AND
+	// (DR_EX.WriteReg AND Rn==DR_EX.Rd) OR
+	// (EX_MEM.WriteReg AND Rn==EX_MEM.Rd)
+	// THEN Data Hazard
+}
+
 /*------------------------------------------------------------------------
 	Main Function Definition
 ------------------------------------------------------------------------*/
