@@ -46,7 +46,7 @@ results/%_log.txt  :  init_mem/%.txt
 
 submit : 
 	make --directory $(CDIR) clean # clean up the code directory first
-	tar -cvzf proj2_code.tar.gz $(CDIR) # Tar up whatever is in the code directory
+	tar -cvzf proj3_code.tar.gz $(CDIR) # Tar up whatever is in the code directory
 	
 clean : 
 	make --directory $(CDIR) clean
