@@ -1,18 +1,11 @@
 #include "sim.h"
 
-PC_t pc = {0, 0};
-IF_DR_t if_dr;
-DR_EX_t dr_ex;
-EX1_EX2_t ex1_ex2;
-EX2_MEM_t ex2_mem;
-MEM_WB_t mem_wb;
-
-FetchStage_t fetchStage;
-DecodeStage_t decodeStage;
-Exec1Stage_t exec1Stage;
-Exec2Stage_t exec2Stage;
-MemoryStage_t memoryStage;
-WriteBackStage_t writeBackStage;
+BufferRegisters_t pc = {0, 0};
+BufferRegisters_t if_dr;
+BufferRegisters_t dr_ex;
+BufferRegisters_t ex1_ex2;
+BufferRegisters_t ex2_mem;
+BufferRegisters_t mem_wb;
 
 const int ALU_OP_NOP = 0x0000;
 const int ALU_OP_ADD = 0x0001;
@@ -44,57 +37,62 @@ int mainMemory[0x2000] = {0};
 int register_file[32] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 int cycle_count = 0;
 int total_instructions = 0;
+bool stall = false;
 bool exit_program = false;
 int instructionCounts[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 char *instructionCountsLabel[13] = {"NOP", "ADD,", "SUB", "MUL", "DIV", "LD", "ST", "EXIT", "MOV", "B", "CBZ", "CBNZ", "CBNEG"};
 
 void pulse()
 {
-	pc.currentVal = pc.nextVal;
-	if_dr.currentData = if_dr.nextData;
-	dr_ex.currentData = dr_ex.nextData;
-	ex1_ex2.currentData = ex1_ex2.nextData;
-	ex2_mem.currentData = ex2_mem.nextData;
-	mem_wb.currentData = mem_wb.nextData;
+	BufferRegisters_t bufferRegs[] = {&pc, &if_dr, &dr_ex, &ex1_ex2, &ex2_mem, &mem_wb};
+
+	for (int i = 0; i < 5; i++)
+		bufferRegs[i].currentData = bufferRegs[i].nextData;
 }
 
 void fetch()
 {
-	fetchStage.instruction = mainMemory[pc.currentVal / MEMORY_STEP];
-	fetchStage.pcNextVal = pc.currentVal + MEMORY_STEP;
-	fetchStage.machineAddress = pc.currentVal;
+	// Fetch instruction at pc
+	int instruction = mainMemory[pc.currentData.value];
+	if_dr.nextData.value = instruction;
 
-	if_dr.nextData.value = fetchStage.instruction;
-	if_dr.nextData.MachineAddress = pc.currentVal;
-
-	pc.nextVal = fetchStage.pcNextVal;
+	// Increment pc by MEMORY_STEP if not stalled
+	if (stall)
+	{
+		// preserve values when stalled
+		pc.nextData.value = pc.currentData.value;
+		if_dr.nextData.value = if_dr.currentData.value;
+	}
+	else
+	{
+		pc.nextData.value = pc.currentData.value + MEMORY_STEP; // increment pc
+		if_dr.nextData.MachineAddress = pc.currentData.value;	// Record memory step for debugging
+	}
 }
 
 void decode()
 {
-	decodeStage.machineAddress = if_dr.currentData.MachineAddress;
-
+	// Parce code into main segments
 	int code = if_dr.currentData.value;
 	int op = (code & 0xff000000) >> (4 * 6);
 	int b1 = (code & 0x00ff0000) >> (4 * 4);
 	int b2 = (code & 0x0000ff00) >> (4 * 2);
 	int b3 = (code & 0x000000ff);
 
+	// Hazerd detection data
+	bool usingRm = false;
+	bool usingRn = false;
+
 	// R format
 	if (op <= 0x09 && ((op % 2) == 0))
 	{
-		if (dr_ex.currentData.RegWrite && dr_ex.currentData.Rd == b2)
-		{
-		}
-		if (dr_ex.currentData.RegWrite && dr_ex.currentData.Rd == b2)
-		{
-		}
-
 		clearFlags(&dr_ex.nextData);
 		dr_ex.nextData.RegWrite = 1;
 		dr_ex.nextData.Rd = b1;
 		dr_ex.nextData.operand1 = register_file[b2];
 		dr_ex.nextData.operand2 = register_file[b3];
+		usingRm = true;
+		usingRn = true;
 
 		switch (op)
 		{
@@ -129,6 +127,7 @@ void decode()
 		dr_ex.nextData.Rd = b1;
 		dr_ex.nextData.operand1 = register_file[b2];
 		dr_ex.nextData.operand2 = b3;
+		usingRn = true;
 
 		switch (op)
 		{
@@ -167,6 +166,7 @@ void decode()
 		dr_ex.nextData.operand1 = register_file[b2];
 		dr_ex.nextData.operand2 = b3;
 		dr_ex.nextData.CountId = COUNT_ID_LD;
+		usingRn = true;
 	}
 
 	// Store (D)
@@ -248,6 +248,15 @@ void decode()
 		dr_ex.nextData.CountId = COUNT_ID_EXIT;
 	}
 
+	// Data hazerd detection
+
+	if (checkDataHazerd(usingRm, if_dr.currentData.operand2, usingRn, if_dr.currentData.operand1))
+	{
+		stall = true;
+		clearFlags(&dr_ex.nextData);
+	}
+
+	// Pass down memory step for debugging
 	dr_ex.nextData.MachineAddress = if_dr.currentData.MachineAddress;
 }
 
@@ -285,7 +294,7 @@ void exec2()
 			(ex1_ex2.currentData.BranchType == BRANCH_TYPE_CBNZ && ex1_ex2.currentData.Rt != 0) ||
 			(ex1_ex2.currentData.BranchType == BRANCH_TYPE_CBNEG && ex1_ex2.currentData.Rt < 0))
 		{
-			squashFetchAndDecode();
+			squashBufferRegisters();
 			pc.nextVal = dr_ex.currentData.BranchAddress;
 		}
 		else
@@ -345,7 +354,7 @@ void putMachineCodeIntoMemory(char **argv)
 	fclose(fptr);
 }
 
-void squashFetchAndDecode()
+void squashBufferRegisters()
 {
 	clearFlags(&if_dr.currentData);
 	clearFlags(&if_dr.nextData);
@@ -380,15 +389,21 @@ void clearFlags(Flags_t *src)
 	src->MachineAddress = 0xffffffff;
 }
 
-void dataMemoryHazerd()
+bool checkDataHazerd(bool usingRm, int Rm, bool usingRn, int Rn)
 {
-	// 	If (Using Rm) AND
-	// (DR_EX.WriteReg AND Rm==DR_EX.Rd) OR
-	// (EX_MEM.WriteReg AND Rm==EX_MEM.Rd)
-	// OR (Using Rn) AND
-	// (DR_EX.WriteReg AND Rn==DR_EX.Rd) OR
-	// (EX_MEM.WriteReg AND Rn==EX_MEM.Rd)
-	// THEN Data Hazard
+	if ((usingRm) &&
+			(dr_ex.currentData.RegWrite && Rm == dr_ex.currentData.Rd) ||
+		(ex2_mem.currentData.RegWrite && Rm == ex2_mem.currentData.Rd))
+	{
+		return true;
+	}
+	if ((usingRn) &&
+			(dr_ex.currentData.RegWrite && Rn == dr_ex.currentData.Rd) ||
+		(ex2_mem.currentData.RegWrite && Rn == ex2_mem.currentData.Rd))
+	{
+		return true;
+	}
+	return false;
 }
 
 /*------------------------------------------------------------------------
