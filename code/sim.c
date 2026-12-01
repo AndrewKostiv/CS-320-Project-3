@@ -198,7 +198,7 @@ void decode()
 		dr_ex.nextData.PCSrc = 1;
 		dr_ex.nextData.Branch = 1;
 		dr_ex.nextData.Rt = register_file[b1];
-		dr_ex.nextData.operand2 = b2 << (4 * 2) | b3;
+		dr_ex.nextData.operand2 = (int16_t)((b2 << (4 * 2)) | b3);
 		if (op == 0x15 || op == 0x17 || op == 0x19)
 		{
 			usingRn = true;
@@ -208,20 +208,20 @@ void decode()
 		switch (op)
 		{
 		case 0x13:
-			dr_ex.currentData.BranchType = BRANCH_TYPE_B;
-			dr_ex.currentData.CountId = COUNT_ID_B;
+			dr_ex.nextData.BranchType = BRANCH_TYPE_B;
+			dr_ex.nextData.CountId = COUNT_ID_B;
 			break;
 		case 0x15:
-			dr_ex.currentData.BranchType = BRANCH_TYPE_CBZ;
-			dr_ex.currentData.CountId = COUNT_ID_CBZ;
+			dr_ex.nextData.BranchType = BRANCH_TYPE_CBZ;
+			dr_ex.nextData.CountId = COUNT_ID_CBZ;
 			break;
 		case 0x17:
-			dr_ex.currentData.BranchType = BRANCH_TYPE_CBNZ;
-			dr_ex.currentData.CountId = COUNT_ID_CBNZ;
+			dr_ex.nextData.BranchType = BRANCH_TYPE_CBNZ;
+			dr_ex.nextData.CountId = COUNT_ID_CBNZ;
 			break;
 		case 0x19:
-			dr_ex.currentData.BranchType = BRANCH_TYPE_CBNEG;
-			dr_ex.currentData.CountId = COUNT_ID_CBNEG;
+			dr_ex.nextData.BranchType = BRANCH_TYPE_CBNEG;
+			dr_ex.nextData.CountId = COUNT_ID_CBNEG;
 			break;
 		default:
 			printf("ERROR: Branch with no branch type");
@@ -234,7 +234,6 @@ void decode()
 	{
 		clearFlags(&dr_ex.nextData);
 		dr_ex.nextData.Op = ALU_OP_NOP; // TODO: Fix this
-		dr_ex.nextData.MemWrite = 1;
 		dr_ex.nextData.RegWrite = 1;
 		dr_ex.nextData.Rd = b1;
 		dr_ex.nextData.operand2 = b2 << (4 * 2) | b3;
@@ -279,7 +278,8 @@ void exec1()
 		ex1_ex2.nextData.value = dr_ex.currentData.operand2;
 
 	if (dr_ex.currentData.Branch)
-		ex1_ex2.nextData.BranchAddress = pc.currentData.value = pc.currentData.value + (MEMORY_STEP * dr_ex.currentData.operand2);
+		ex1_ex2.nextData.BranchAddress =
+			(int)dr_ex.currentData.MachineAddress + (MEMORY_STEP * dr_ex.currentData.operand2);
 
 	if (dr_ex.currentData.Op == ALU_OP_ADD)
 		ex1_ex2.nextData.value = dr_ex.currentData.operand1 + dr_ex.currentData.operand2;
@@ -301,16 +301,14 @@ void exec2()
 			(ex1_ex2.currentData.BranchType == BRANCH_TYPE_CBNEG && ex1_ex2.currentData.Rt < 0))
 		{
 			// Branch Taken
+			pc.nextData.value = ex1_ex2.currentData.BranchAddress;
 			clearBuffers((BufferRegisters_t *[]){
 							 &if_dr,
 							 &dr_ex,
 							 &ex1_ex2,
 						 },
 						 3);
-			pc.nextData.value = dr_ex.currentData.BranchAddress;
 		}
-		else
-			printf("ERROR: Branch condition code without proper branch type");
 	}
 
 	// Handle MUL
@@ -495,7 +493,7 @@ void printDebugInfo()
 	printf("== %5d | %8x | %8x | %8x | %8x | %8x | %8x |\n", cycle_count, CMA(if_dr), CMA(dr_ex), CMA(ex1_ex2), CMA(ex2_mem), CMA(mem_wb), writeBackAd);
 	// printf("Next:    == %5x | %8x | %8x | %8x | %8x | %8x | %8x |\n", cycle_count, NMA(if_dr), NMA(dr_ex), NMA(ex1_ex2), NMA(ex2_mem), NMA(mem_wb), writeBackAd);
 
-	if (hazerdBufferName != "")
+	if (strcmp(hazerdBufferName, ""))
 	{
 		printf("Data hazard... register X%d will be written by the instruction in the %s stage\n", hazerdReg, hazerdBufferName);
 		hazerdBufferName = "";
@@ -534,11 +532,11 @@ int main(int argc, char **argv)
 
 		printDebugInfo();
 		cycle_count++;
-		if (cycle_count >= 100)
-		{
-			printf("ERROR: Stopped suspected infinite loop\n");
-			break;
-		}
+		// if (cycle_count >= 100000)
+		// {
+		// 	printf("ERROR: Stopped suspected infinite loop\n");
+		// 	break;
+		// }
 	}
 	printReport();
 
