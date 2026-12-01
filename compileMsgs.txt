@@ -1,7 +1,0 @@
-make[1]: Entering directory '/home/andrew/Classes/cs320/project3/code'
-gcc -ggdb -Wall -std=c18 -o../sim sim.c
-sim.c: In function ‘printDebugInfo’:
-sim.c:498:30: warning: comparison with string literal results in unspecified behavior [-Waddress]
-  498 |         if (hazerdBufferName != "")
-      |                              ^~
-make[1]: Leaving directory '/home/andrew/Classes/cs320/project3/code'
