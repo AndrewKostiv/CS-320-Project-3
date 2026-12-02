@@ -1,2 +1,5 @@
 results/
 *.pdf
+compileMsgs.txt
+compLog
+sim
